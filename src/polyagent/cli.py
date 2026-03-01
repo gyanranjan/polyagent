@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
 import typer
@@ -58,11 +57,29 @@ def new_cmd(agent_name: str) -> None:
     typer.echo(str(target_dir))
 
 
+@app.command("mcp-serve")
+def mcp_serve_cmd() -> None:
+    """Start the polyagent MCP server (stdio transport).
+
+    Exposes polyagent agents as MCP tools for Claude Desktop, Claude Code,
+    or any MCP-compatible client.
+
+    Claude Desktop config (~/.claude/claude_desktop_config.json):
+        {"mcpServers": {"polyagent": {"command": "polyagent", "args": ["mcp-serve"]}}}
+    """
+    try:
+        from polyagent.runtime.mcp_server import mcp
+    except ImportError:
+        typer.echo("MCP not installed. Run: pip install 'polyagent[mcp]'", err=True)
+        raise typer.Exit(code=1) from None
+    mcp.run()
+
+
 @app.command("openclaw-adapter")
 def openclaw_adapter_cmd(
     agent: str = typer.Option(..., "--agent"),
     input_file: str = typer.Option(None, "--input-file"),
-    artifact: list[str] = typer.Option(None, "--artifact"),
+    artifact: list[str] = typer.Option(None, "--artifact"),  # noqa: B008
 ) -> None:
     typer.echo(execute_openclaw(agent, input_file=input_file, artifacts=artifact or []))
 

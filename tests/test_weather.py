@@ -6,12 +6,14 @@ from polyagent.runtime.payloads import normalize_input
 from polyagent.runtime.toolbox import Toolbox
 
 _MOCK_WTTR = {
-    "current_condition": [{
-        "temp_C": "15",
-        "FeelsLikeC": "13",
-        "weatherDesc": [{"value": "Partly cloudy"}],
-        "humidity": "72",
-    }]
+    "current_condition": [
+        {
+            "temp_C": "15",
+            "FeelsLikeC": "13",
+            "weatherDesc": [{"value": "Partly cloudy"}],
+            "humidity": "72",
+        }
+    ]
 }
 
 

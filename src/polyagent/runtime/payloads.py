@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
-from typing import Any, Dict, List, Literal
+from datetime import UTC, datetime
+from typing import Any, Literal
 from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, field_serializer
@@ -12,7 +12,7 @@ class Artifact(BaseModel):
 
     type: str
     ref: str
-    meta: Dict[str, Any] = Field(default_factory=dict)
+    meta: dict[str, Any] = Field(default_factory=dict)
 
 
 class Handoff(BaseModel):
@@ -27,7 +27,7 @@ class ErrorItem(BaseModel):
 
     code: str
     message: str
-    details: Dict[str, Any] = Field(default_factory=dict)
+    details: dict[str, Any] = Field(default_factory=dict)
 
 
 class Envelope(BaseModel):
@@ -36,15 +36,15 @@ class Envelope(BaseModel):
     contract_version: Literal["1.0"] = "1.0"
     run_id: str = Field(default_factory=lambda: str(uuid4()))
     trace_id: str = Field(default_factory=lambda: str(uuid4()))
-    timestamp: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    timestamp: datetime = Field(default_factory=lambda: datetime.now(UTC))
     source: str = "unknown"
     task: str
-    input: Dict[str, Any] = Field(default_factory=dict)
-    artifacts: List[Artifact] = Field(default_factory=list)
-    outputs: Dict[str, Any] = Field(default_factory=dict)
+    input: dict[str, Any] = Field(default_factory=dict)
+    artifacts: list[Artifact] = Field(default_factory=list)
+    outputs: dict[str, Any] = Field(default_factory=dict)
     handoff: Handoff = Field(default_factory=Handoff)
     status: Literal["ok", "error"] = "ok"
-    errors: List[ErrorItem] = Field(default_factory=list)
+    errors: list[ErrorItem] = Field(default_factory=list)
 
     @field_serializer("timestamp")
     def serialize_timestamp(self, value: datetime) -> str:
@@ -86,10 +86,8 @@ def normalize_input(payload: Any, source: str = "cli") -> Envelope:
     raise TypeError(f"Unsupported input payload type: {type(payload)!r}")
 
 
-def error_envelope(base: Envelope, code: str, message: str, details: Dict[str, Any] | None = None) -> Envelope:
+def error_envelope(base: Envelope, code: str, message: str, details: dict[str, Any] | None = None) -> Envelope:
     env = base.model_copy(deep=True)
     env.status = "error"
-    env.errors.append(
-        ErrorItem(code=code, message=message, details=details or {})
-    )
+    env.errors.append(ErrorItem(code=code, message=message, details=details or {}))
     return env

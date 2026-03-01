@@ -1,8 +1,8 @@
 """Tests for polyagent.runtime.llm.call_llm — all mocked, no real API calls."""
+
 from __future__ import annotations
 
 import json
-import sys
 from types import ModuleType, SimpleNamespace
 from unittest.mock import MagicMock, patch
 
@@ -10,10 +10,10 @@ import pytest
 
 from polyagent.runtime.llm import call_llm
 
-
 # ---------------------------------------------------------------------------
 # Helpers to build fake SDK modules (SDKs not installed in dev env)
 # ---------------------------------------------------------------------------
+
 
 def _fake_anthropic_module(mock_client: MagicMock) -> ModuleType:
     """Return a minimal fake 'anthropic' module whose Anthropic() returns mock_client."""
@@ -43,6 +43,7 @@ def _make_openai_response(text: str):
 # ---------------------------------------------------------------------------
 # Anthropic
 # ---------------------------------------------------------------------------
+
 
 def test_anthropic_default_model():
     mock_client = MagicMock()
@@ -110,6 +111,7 @@ def test_anthropic_import_error():
 # OpenAI
 # ---------------------------------------------------------------------------
 
+
 def test_openai_default_model():
     mock_client = MagicMock()
     mock_client.chat.completions.create.return_value = _make_openai_response("Hi there!")
@@ -155,6 +157,7 @@ def test_openai_import_error():
 # ---------------------------------------------------------------------------
 # Ollama
 # ---------------------------------------------------------------------------
+
 
 def _make_ollama_response(text: str) -> bytes:
     return json.dumps({"message": {"content": text}}).encode()
@@ -220,6 +223,7 @@ def test_ollama_custom_model():
 # ---------------------------------------------------------------------------
 # Unknown provider
 # ---------------------------------------------------------------------------
+
 
 def test_unknown_provider_raises_value_error():
     with pytest.raises(ValueError, match="Unknown provider"):

@@ -13,9 +13,7 @@ _WEATHER_OUTPUT = {
 }
 _NEWS_OUTPUT = {
     "source": "Hacker News",
-    "top_stories": [
-        {"title": "Cool tech story", "url": "https://example.com", "score": 300}
-    ],
+    "top_stories": [{"title": "Cool tech story", "url": "https://example.com", "score": 300}],
 }
 
 

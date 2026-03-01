@@ -9,7 +9,8 @@ This repository has **no runtime dependency** on `../polyagent-skills`. You can 
 ```bash
 python -m venv .venv
 source .venv/bin/activate
-pip install -e .[dev]
+pip install -e ".[dev]"       # base development
+pip install -e ".[dev,mcp]"   # with MCP server support
 pytest
 ```
 
@@ -42,6 +43,26 @@ polyagent run producer --input '{"task":"briefing","input":{"city":"Tokyo"}}'
 | `producer` | `{"city": "London"}` | Orchestrates weather → news and combines into a daily briefing | `outputs.briefing` |
 
 The `weather` agent hands off to `news` via `handoff.next_agent`. The `producer` orchestrates both via subprocess and aggregates results.
+
+## MCP Integration
+
+polyagent exposes its agents as MCP tools for Claude Desktop or Claude Code.
+
+### Start the server
+
+```bash
+pip install -e ".[mcp]"
+polyagent mcp-serve
+```
+
+### Claude Desktop config
+
+```json
+{"mcpServers": {"polyagent": {"command": "polyagent", "args": ["mcp-serve"]}}}
+```
+
+Available tools: `weather`, `news`, `briefing`, `fetch_url`, `read_file`, `tts`,
+`run_agent_tool`, `call_llm`. See [docs/SPEC.md](docs/SPEC.md) for details.
 
 ## Scaffold a New Agent
 
@@ -79,7 +100,7 @@ See [docs/SPEC.md](docs/SPEC.md) for full schema, flow diagrams, and acceptance 
 
 - **Agent replaceability**: Producer calls downstream agents through a runtime runner + registry/dynamic loader. No direct imports of `weather`/`news` inside producer.
 - **Runtime replaceability**: Agent logic is OpenClaw-agnostic. Runtime adapters isolate IO (`cli_runtime.py`, `openclaw_adapter.py`).
-- **Tool replaceability**: Agents depend on `Toolbox` interface only. `ToolboxLocal` has direct implementations. `ToolboxMCP` is a structured stub for MCP-backed tools.
+- **Tool replaceability**: Agents depend on `Toolbox` interface only. `ToolboxLocal` has direct implementations. `ToolboxMCP` routes all tool calls through an MCP stdio subprocess.
 
 ## OpenClaw Integration (Thin Adapter)
 
@@ -96,6 +117,13 @@ Minimal config example is included in:
 - `src/polyagent/runtime/openclaw_adapter.example.yaml`
 
 This file is a baseline and may require environment-specific adjustment (paths, auth, invocation contract).
+
+## Development
+
+```bash
+pip install -e ".[dev,mcp]"
+ruff check src/ tests/ && ruff format --check src/ tests/ && mypy src/polyagent/ && pytest -v
+```
 
 ## Repository Layout
 
@@ -115,6 +143,7 @@ polyagent/
       payloads.py
       logging.py
       toolbox.py
+      mcp_server.py             ← MCP server (FastMCP, 8 tools)
     templates/
       agent_basic/
         agent.py
@@ -130,4 +159,7 @@ polyagent/
     test_weather.py
     test_news.py
     test_producer.py
+    test_mcp_server.py          ← 14 MCP tool tests
+  .github/workflows/ci.yml      ← lint + type-check + test
+  CHANGELOG.md
 ```
