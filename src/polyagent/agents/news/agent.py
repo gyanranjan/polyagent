@@ -17,11 +17,13 @@ def handle(envelope: Envelope, toolbox: Toolbox) -> Envelope:
         for story_id in top_ids:
             raw = toolbox.fetch_url(_HN_ITEM_URL.format(id=story_id))
             item = json.loads(raw)
-            stories.append({
-                "title": item.get("title", ""),
-                "url": item.get("url", ""),
-                "score": item.get("score", 0),
-            })
+            stories.append(
+                {
+                    "title": item.get("title", ""),
+                    "url": item.get("url", ""),
+                    "score": item.get("score", 0),
+                }
+            )
         out.outputs["news"] = {
             "source": "Hacker News",
             "top_stories": stories,

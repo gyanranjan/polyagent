@@ -118,7 +118,8 @@ Validation rules:
 | JSON string with `task` key | Parsed and built as a minimal `Envelope` |
 | JSON string (full envelope) | `Envelope.model_validate()` — strict parse |
 | Raw string (non-JSON) | Wrapped into `Envelope(task="raw_input", input={"text": ...})` |
-| Empty string | Wrapped as above with empty text |
+| Empty string                          | Wrapped as raw_input with input={"text": ""}        |
+| JSON failing full-envelope validation | Falls back to raw-text wrapping                     |
 | `dict` with `task` (no `run_id`) | Built as minimal `Envelope` |
 | `dict` (full) | `Envelope.model_validate()` |
 
@@ -229,6 +230,8 @@ Request path for `polyagent run producer --input '{"task":"briefing","input":{"c
 
 **Key point:** Each `toolbox.run_agent()` call is **not** an in-process function call — it re-invokes the full `polyagent.cli` module in a child subprocess. The child process runs through the full normalize → registry → handle → validate cycle independently, then returns its output as JSON on stdout.
 
+`run_agent_subprocess` sets `PYTHONPATH` to include the `src/` directory of the installed package so child processes can import polyagent without a separate pip install. Uses `sys.executable` to spawn the same interpreter. Raises `RuntimeError` if `returncode != 0` or stdout is not valid Envelope JSON.
+
 ---
 
 ## Data Flow: OpenClaw Adapter
@@ -313,6 +316,9 @@ All log events are emitted as single-line JSON to `stderr` via Python's `logging
 
 All events include: `trace_id`, `agent`, `stage`, `status`, `timestamp`.
 
+Logger name: `polyagent`. Handler: `StreamHandler(stderr)`.
+Format: single-line compact JSON — `json.dumps(..., separators=(",", ":"))`.
+
 ---
 
 ## Toolbox Interface
@@ -321,13 +327,25 @@ Agents must only interact with capabilities through the `Toolbox` abstract inter
 
 | Method | `ToolboxLocal` | `ToolboxMCP` |
 |---|---|---|
-| `fetch_url(url, timeout)` | `urllib.request.urlopen` | stub (NotImplemented) |
-| `read_file(path)` | `Path.read_text()` | stub |
-| `tts(text, out_path)` | writes text to file | stub |
-| `run_agent(name, envelope)` | spawns subprocess via `run_agent_subprocess` | stub |
-| `call_llm(prompt, *, system, provider, model, max_tokens)` | delegates to `runtime.llm.call_llm` | stub |
+| `fetch_url(url, timeout)` | `urllib.request.urlopen` | MCP `fetch_url` tool via stdio |
+| `read_file(path)` | `Path.read_text()` | MCP `read_file` tool via stdio |
+| `tts(text, out_path)` | writes text to file | MCP `tts` tool via stdio |
+| `run_agent(name, envelope)` | spawns subprocess via `run_agent_subprocess` | MCP `run_agent_tool` via stdio |
+| `call_llm(prompt, *, system, provider, model, max_tokens)` | delegates to `runtime.llm.call_llm` | MCP `call_llm` tool via stdio |
 
 `ToolboxLocal` is wired with `runner=run_agent_subprocess` by `cli_runtime`.
+`ToolboxMCP` spawns a fresh `mcp_server.py` subprocess per call via `asyncio.run()` + `stdio_client`.
+
+### LLM Provider Details
+
+| Provider   | Default model        | SDK package | Env var             |
+|------------|----------------------|-------------|---------------------|
+| anthropic  | claude-sonnet-4-6    | anthropic   | ANTHROPIC_API_KEY   |
+| openai     | gpt-4o               | openai      | OPENAI_API_KEY      |
+| ollama     | llama3               | (none—HTTP) | (none—localhost)    |
+
+`call_llm()` raises `ImportError` if the required SDK is not installed.
+Ollama connects to `http://localhost:11434/api/chat` with no authentication.
 
 ---
 
@@ -358,6 +376,128 @@ All agent tests call `handle()` directly with a `MagicMock(spec=Toolbox)` — no
 | `test_news.py` | `news` | `toolbox.fetch_url` returns canned HN JSON |
 | `test_producer.py` | `producer` | `toolbox.run_agent` returns canned envelopes |
 | `test_payloads.py` | envelope contract | no mocking needed |
+
+---
+
+## MCP Integration
+
+### Overview
+
+polyagent supports MCP (Model Context Protocol) in two directions:
+
+- **Use Case A (Server):** `polyagent mcp-serve` exposes `weather`, `news`, and `briefing` as MCP
+  tools consumable by Claude Desktop, Claude Code, or any MCP-compatible client.
+- **Use Case B (Client):** `ToolboxMCP` routes all toolbox calls through an MCP stdio subprocess,
+  so agents run unchanged while their capabilities travel through the MCP transport.
+
+### MCP Tools (mcp_server.py)
+
+| Tool | Description | Returns |
+|---|---|---|
+| `weather(city)` | Run weather agent for a city | Envelope JSON string |
+| `news()` | Run news agent (top 3 HN stories) | Envelope JSON string |
+| `briefing(city)` | Run full weather + news pipeline | Envelope JSON string |
+| `fetch_url(url, timeout)` | Fetch content from a URL | Response body as string |
+| `read_file(path)` | Read a local file | File contents as string |
+| `tts(text, out_path)` | Write text to file (TTS stub) | JSON string `{type, ref, meta}` |
+| `run_agent_tool(agent_name, envelope_json)` | Run any named agent | Envelope JSON string |
+| `call_llm(prompt, system, provider, model, max_tokens)` | Call an LLM provider | Response text as string |
+
+All tools return `str` — the universal MCP-safe type; callers deserialize if needed.
+
+### Claude Desktop Configuration
+
+Add to `~/.claude/claude_desktop_config.json`:
+
+```json
+{
+  "mcpServers": {
+    "polyagent": {
+      "command": "polyagent",
+      "args": ["mcp-serve"]
+    }
+  }
+}
+```
+
+Requires `pip install 'polyagent[mcp]'` and `polyagent` on `PATH`.
+
+### Use Case B Data Flow
+
+```
+weather agent → toolbox.fetch_url() → ToolboxMCP._call_tool()
+  → asyncio.run(_call_tool_async())
+    → stdio_client → mcp_server.py subprocess
+      → fetch_url tool → urllib.request.urlopen
+        → HTTP response
+      ← str result
+    ← result.content[0].text
+  ← str
+← str
+```
+
+Each `ToolboxMCP` tool call spawns a fresh `mcp_server.py` subprocess. This is acceptable because agents call tools sequentially, never in tight loops.
+
+### Installation
+
+```bash
+pip install -e ".[dev,mcp]"
+```
+
+### Starting the Server
+
+```bash
+polyagent mcp-serve   # blocks on stdio, Ctrl-C to exit
+```
+
+---
+
+## Spec-Driven Development
+
+All new features follow this sequence:
+
+1. **Spec first** — describe the feature's contract, data flow, and acceptance criteria in SPEC.md.
+2. **Tests second** — write failing tests that encode the acceptance criteria.
+3. **Code third** — implement until all tests pass.
+4. **Docs last** — update README.md and CHANGELOG.md.
+
+PRs that add behaviour without a matching SPEC.md section will be rejected in review.
+
+---
+
+## Development Workflow
+
+### Install
+
+```bash
+pip install -e ".[dev,mcp]"
+```
+
+### Lint
+
+```bash
+ruff check src/ tests/           # lint
+ruff format --check src/ tests/  # format check (CI gate)
+ruff format src/ tests/          # auto-format
+```
+
+### Type check
+
+```bash
+mypy src/polyagent/
+```
+
+### Test
+
+```bash
+pytest -v
+```
+
+### Full pre-PR check (mirrors CI)
+
+```bash
+ruff check src/ tests/ && ruff format --check src/ tests/ && mypy src/polyagent/ && pytest -v
+```
 
 ---
 

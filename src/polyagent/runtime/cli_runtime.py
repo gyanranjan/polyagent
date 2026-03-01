@@ -15,11 +15,7 @@ def run_agent(agent_name: str, payload: Any, toolbox_kind: str = "local") -> Env
 
     try:
         handle = registry.load_agent(agent_name)
-        toolbox = (
-            ToolboxLocal(runner=run_agent_subprocess)
-            if toolbox_kind == "local"
-            else ToolboxMCP()
-        )
+        toolbox = ToolboxLocal(runner=run_agent_subprocess) if toolbox_kind == "local" else ToolboxMCP()
         log_event(envelope.trace_id, agent_name, "agent_start", "ok")
         result = handle(envelope, toolbox)
         out = Envelope.model_validate(result)

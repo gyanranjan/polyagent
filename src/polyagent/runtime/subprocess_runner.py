@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 import os
 import subprocess
 import sys
@@ -37,6 +36,4 @@ def run_agent_subprocess(agent_name: str, envelope: Envelope) -> Envelope:
     try:
         return Envelope.model_validate_json(stdout)
     except Exception as exc:
-        raise RuntimeError(
-            f"Invalid envelope JSON from subprocess agent={agent_name}: {stdout}"
-        ) from exc
+        raise RuntimeError(f"Invalid envelope JSON from subprocess agent={agent_name}: {stdout}") from exc

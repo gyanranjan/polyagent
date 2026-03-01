@@ -3,9 +3,10 @@ from __future__ import annotations
 import importlib
 import importlib.util
 import pkgutil
+from collections.abc import Callable
 from pathlib import Path
 from types import ModuleType
-from typing import Callable
+from typing import cast
 
 from polyagent.runtime.payloads import Envelope
 from polyagent.runtime.toolbox import Toolbox
@@ -42,7 +43,7 @@ def load_agent(agent_name: str) -> HandleFn:
     handle = getattr(module, "handle", None)
     if not callable(handle):
         raise TypeError(f"Agent '{agent_name}' missing callable handle(envelope, toolbox)")
-    return handle
+    return cast(HandleFn, handle)
 
 
 def list_agents() -> list[str]:

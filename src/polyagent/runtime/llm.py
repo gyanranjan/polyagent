@@ -35,7 +35,7 @@ def call_llm(
         ValueError: Unknown provider.
         ImportError: Required SDK not installed.
     """
-    resolved_model = model or _DEFAULTS.get(provider)
+    resolved_model: str = model or _DEFAULTS.get(provider, "")
 
     if provider == "anthropic":
         return _call_anthropic(prompt, system=system, model=resolved_model, max_tokens=max_tokens)
@@ -44,9 +44,7 @@ def call_llm(
     if provider == "ollama":
         return _call_ollama(prompt, system=system, model=resolved_model, max_tokens=max_tokens)
 
-    raise ValueError(
-        f"Unknown provider {provider!r}. Must be one of: anthropic, openai, ollama."
-    )
+    raise ValueError(f"Unknown provider {provider!r}. Must be one of: anthropic, openai, ollama.")
 
 
 def _call_anthropic(prompt: str, *, system: str, model: str, max_tokens: int) -> str:
@@ -56,7 +54,7 @@ def _call_anthropic(prompt: str, *, system: str, model: str, max_tokens: int) ->
         raise ImportError(
             "The 'anthropic' package is required for provider='anthropic'. "
             "Install it with: pip install 'polyagent[anthropic]'"
-        )
+        ) from None
 
     api_key = os.environ.get("ANTHROPIC_API_KEY")
     client = anthropic.Anthropic(api_key=api_key)
@@ -70,7 +68,7 @@ def _call_anthropic(prompt: str, *, system: str, model: str, max_tokens: int) ->
         kwargs["system"] = system
 
     message = client.messages.create(**kwargs)
-    return message.content[0].text
+    return str(message.content[0].text)
 
 
 def _call_openai(prompt: str, *, system: str, model: str, max_tokens: int) -> str:
@@ -78,9 +76,8 @@ def _call_openai(prompt: str, *, system: str, model: str, max_tokens: int) -> st
         import openai  # type: ignore[import]
     except ImportError:
         raise ImportError(
-            "The 'openai' package is required for provider='openai'. "
-            "Install it with: pip install 'polyagent[openai]'"
-        )
+            "The 'openai' package is required for provider='openai'. Install it with: pip install 'polyagent[openai]'"
+        ) from None
 
     api_key = os.environ.get("OPENAI_API_KEY")
     client = openai.OpenAI(api_key=api_key)
@@ -95,7 +92,7 @@ def _call_openai(prompt: str, *, system: str, model: str, max_tokens: int) -> st
         max_tokens=max_tokens,
         messages=messages,
     )
-    return response.choices[0].message.content
+    return str(response.choices[0].message.content)
 
 
 def _call_ollama(prompt: str, *, system: str, model: str, max_tokens: int) -> str:
@@ -104,9 +101,7 @@ def _call_ollama(prompt: str, *, system: str, model: str, max_tokens: int) -> st
         messages.append({"role": "system", "content": system})
     messages.append({"role": "user", "content": prompt})
 
-    payload = json.dumps(
-        {"model": model, "messages": messages, "stream": False}
-    ).encode()
+    payload = json.dumps({"model": model, "messages": messages, "stream": False}).encode()
 
     req = Request(
         "http://localhost:11434/api/chat",
@@ -117,4 +112,4 @@ def _call_ollama(prompt: str, *, system: str, model: str, max_tokens: int) -> st
     with urlopen(req, timeout=60) as resp:  # nosec B310
         body = json.loads(resp.read())
 
-    return body["message"]["content"]
+    return str(body["message"]["content"])

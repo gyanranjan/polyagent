@@ -2,9 +2,8 @@ from __future__ import annotations
 
 import json
 import logging
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
-
 
 _LOGGER = logging.getLogger("polyagent")
 if not _LOGGER.handlers:
@@ -19,7 +18,7 @@ def log_event(trace_id: str, agent: str, stage: str, status: str, **extra: Any) 
         "agent": agent,
         "stage": stage,
         "status": status,
-        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "timestamp": datetime.now(UTC).isoformat(),
     }
     payload.update(extra)
     _LOGGER.info(json.dumps(payload, separators=(",", ":")))
