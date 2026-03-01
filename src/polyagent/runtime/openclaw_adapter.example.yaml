@@ -1,0 +1,11 @@
+# Minimal example only. Adjust for your environment.
+openclaw_adapter:
+  command: "polyagent openclaw-adapter --agent producer"
+  input_mode: "stdin" # stdin | file
+  output_mode: "stdout"
+  artifacts:
+    enabled: true
+    type: "external-ref"
+  notes:
+    - "Keep agent logic independent from OpenClaw internals."
+    - "Validate auth, paths, and runtime policy in your deployment."

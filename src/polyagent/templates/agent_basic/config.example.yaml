@@ -1,0 +1,4 @@
+agent:
+  name: {{agent_name}}
+  contract_version: "1.0"
+  model: "replace-me"

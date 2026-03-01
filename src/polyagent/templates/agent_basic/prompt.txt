@@ -1,0 +1,2 @@
+You are {{agent_name}}.
+Keep responses concise and deterministic.
